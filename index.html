@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Generator Highlight Kinerja Harian</title>
+<style>
+  :root{
+    --bg:#f4f3ee; --card:#ffffff; --border:#dcd9cf; --text:#2b2a27; --muted:#78766d;
+    --accent:#8a6a4b; --accent-dark:#5f4530; --danger:#b3452f; --ok:#3d6b45;
+  }
+  *{box-sizing:border-box;}
+  body{
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background:var(--bg); color:var(--text); margin:0; padding:24px;
+    max-width:900px; margin-left:auto; margin-right:auto;
+  }
+  h1{font-size:20px; font-weight:600; margin:0 0 4px;}
+  .sub{color:var(--muted); font-size:13px; margin:0 0 20px;}
+  .card{
+    background:var(--card); border:1px solid var(--border); border-radius:10px;
+    padding:16px 18px; margin-bottom:14px;
+  }
+  .card h2{
+    font-size:14px; font-weight:700; margin:0 0 12px; color:var(--accent-dark);
+    display:flex; align-items:center; gap:8px; text-transform:uppercase; letter-spacing:.03em;
+  }
+  .row{display:flex; gap:10px; margin-bottom:8px; flex-wrap:wrap;}
+  .field{flex:1; min-width:140px;}
+  .field.small{flex:none; width:90px;}
+  label{display:block; font-size:11.5px; color:var(--muted); margin-bottom:3px;}
+  input[type=text], input[type=number]{
+    width:100%; padding:7px 8px; border:1px solid var(--border); border-radius:6px;
+    font-size:13.5px; background:#fdfcfa; color:var(--text);
+  }
+  input:focus{outline:2px solid var(--accent); outline-offset:1px;}
+  select{
+    width:100%; padding:7px 8px; border:1px solid var(--border); border-radius:6px;
+    font-size:13.5px; background:#fdfcfa; color:var(--text);
+  }
+  .subhead{
+    font-size:12px; font-weight:600; color:var(--text); margin:10px 0 6px;
+    border-top:1px dashed var(--border); padding-top:10px;
+  }
+  .triple{border-left:2px solid var(--border); padding-left:10px; margin-bottom:6px;}
+  .triple-row{display:flex; gap:8px; margin-bottom:6px;}
+  .triple-row .field{min-width:0;}
+  .btns{display:flex; gap:10px; margin:18px 0; flex-wrap:wrap;}
+  button{
+    padding:10px 16px; border-radius:7px; border:1px solid var(--border);
+    background:var(--accent); color:#fff; font-size:13.5px; font-weight:600; cursor:pointer;
+  }
+  button.secondary{background:#fff; color:var(--accent-dark); border:1px solid var(--accent);}
+  button:active{transform:scale(0.98);}
+  #output{
+    width:100%; min-height:520px; font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size:13px; padding:14px; border:1px solid var(--border); border-radius:8px;
+    background:#fbfaf7; white-space:pre-wrap; line-height:1.5;
+  }
+  .status{font-size:12.5px; color:var(--ok); min-height:16px; margin-top:6px;}
+  .hint{font-size:11.5px; color:var(--muted); margin-top:-6px; margin-bottom:10px;}
+</style>
+</head>
+<body>
+
+<h1>Generator Highlight Kinerja Harian</h1>
+<p class="sub">Isi angka & tanggal yang berubah hari ini &rarr; klik Generate &rarr; salin ke WhatsApp. Nama Uker/RM/Mantri bisa disimpan sebagai template supaya besok tidak perlu diketik ulang.</p>
+
+<div class="card" style="border-color:var(--accent);">
+  <h2>Baca Otomatis dari PDF / JPEG</h2>
+  <p class="hint" style="margin-top:0;">Upload dokumen ringkasan harian (PDF atau foto/screenshot). AI akan membaca angka-angkanya dan mengisi semua field di bawah secara otomatis. Boleh lebih dari 1 file kalau datanya terpisah beberapa foto.</p>
+  <div class="field" id="apiKeyField" style="margin-bottom:10px; display:none;">
+    <label>API Key Anthropic (hanya perlu diisi kalau file ini dibuka di luar Claude.ai DAN belum pakai proxy)</label>
+    <input type="password" id="apiKeyInput" placeholder="sk-ant-..." onchange="saveApiKey()">
+    <div class="hint" style="margin-top:4px; margin-bottom:0;">Dapatkan di console.anthropic.com &rarr; API Keys. Disimpan hanya di browser Anda sendiri (tidak dikirim ke mana pun selain ke Anthropic saat membaca dokumen).</div>
+  </div>
+  <input type="file" id="fileInput" accept=".pdf,.jpg,.jpeg,.png" multiple style="margin-bottom:10px;" onchange="showSelectedFiles()">
+  <div id="fileListPreview" class="hint" style="margin-top:0;"></div>
+  <div class="btns" style="margin:8px 0;">
+    <button onclick="extractAll()" id="extractBtn">Baca &amp; Isi Otomatis</button>
+  </div>
+  <div class="status" id="extractStatus"></div>
+</div>
+
+<div class="card">
+  <h2>Header</h2>
+  <div class="row">
+    <div class="field"><label>Tanggal posisi utama (judul)</label><input type="date" id="tglUtama"></div>
+  </div>
+</div>
+
+<div id="sectionsContainer"></div>
+
+<div class="card">
+  <h2>5. Penyaluran KUR Mikro, KPP, KUR Kecil</h2>
+  <div class="row">
+    <div class="field"><label>Tanggal posisi (s.d.)</label><input type="date" id="kurTgl"></div>
+    <div class="field"><label>Bulan RKA</label><input type="text" id="kurBulanRka" placeholder="Juni'26"></div>
+  </div>
+  <div class="subhead">KUR Mikro</div>
+  <div class="row">
+    <div class="field"><label>Total (M)</label><input type="number" id="kurMikroTotal" placeholder="85117"></div>
+    <div class="field"><label>Pencapaian RKA (%)</label><input type="number" id="kurMikroPct" placeholder="58.53"></div>
+  </div>
+  <div class="subhead">KPP</div>
+  <div class="row">
+    <div class="field"><label>Total (M)</label><input type="number" id="kurKppTotal" placeholder="4715"></div>
+    <div class="field"><label>Pencapaian RKA (%)</label><input type="number" id="kurKppPct" placeholder="62.43"></div>
+  </div>
+  <div class="subhead">KUR Kecil</div>
+  <div class="row">
+    <div class="field"><label>Total (M)</label><input type="number" id="kurKecilTotal" placeholder="17230"></div>
+    <div class="field"><label>Pencapaian RKA (%)</label><input type="number" id="kurKecilPct" placeholder="107.89"></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>6. Produktivitas Tenaga Pemasar</h2>
+  <div class="row">
+    <div class="field"><label>Bulan berjalan (untuk baris mantri terendah)</label><input type="text" id="produkBulan" placeholder="Juni 2026"></div>
+  </div>
+  <div class="subhead">Realisasi RM (2 orang)</div>
+  <div class="triple-row">
+    <div class="field"><label>Nama RM 1</label><input type="text" id="rm1Nama" placeholder="Herbie"></div>
+    <div class="field small"><label>Rp</label><input type="number" id="rm1Nilai" placeholder="1090"></div>
+    <div class="field"><label>Nama RM 2</label><input type="text" id="rm2Nama" placeholder="Ilham"></div>
+    <div class="field small"><label>Rp</label><input type="number" id="rm2Nilai" placeholder="1030"></div>
+  </div>
+  <div class="row">
+    <div class="field"><label>Rata2 realisasi per RM Mikro/hari (Jt)</label><input type="number" id="rataRm" placeholder="141"></div>
+    <div class="field"><label>Rata2 realisasi per Mantri/hari (Jt)</label><input type="number" id="rataMantri" placeholder="55.18"></div>
+  </div>
+  <div class="subhead">3 Mantri realisasi terendah</div>
+  <div class="triple" id="mantriRows"></div>
+</div>
+
+<div class="btns">
+  <button onclick="generate()">Generate Laporan</button>
+  <button class="secondary" onclick="saveTemplate()">Simpan Template (nama Uker/RM tetap)</button>
+  <button class="secondary" onclick="copyOutput()">Salin ke Clipboard</button>
+  <button class="secondary" id="resetBtn" style="border-color:var(--danger); color:var(--danger);" onclick="resetAll()">Reset Semua Isian</button>
+</div>
+<div class="status" id="status"></div>
+
+<div class="card">
+  <h2>Hasil</h2>
+  <textarea id="output" readonly placeholder="Klik 'Generate Laporan' untuk menampilkan hasil di sini..."></textarea>
+</div>
+
+<script>
+const sections = [
+  {
+    id:'dpk', title:'1. Dana Pihak Ketiga', totalLabel:'Total Dana Pihak Ketiga',
+    arahDefault:'Turun', arahOptions:['Turun','Naik'],
+    mtdListLabelDefault:'penurunan Dana terbesar',
+    mtdListHeader:'Adapun Uker dengan MtD masih mengalami',
+    rkaListHeader:'3 Uker dengan pencapaian',
+    entityLabel:'Uker'
+  },
+  {
+    id:'pinjaman', title:'2. Pinjaman', totalLabel:'Total Pinjaman',
+    arahDefault:'Turun', arahOptions:['Turun','Naik'],
+    mtdListLabelDefault:'penurunan OS terbesar',
+    mtdListHeader:'Adapun 3 uker dengan MtD masih mengalami',
+    rkaListHeader:'3 uker dengan pencapaian',
+    entityLabel:'Uker',
+    aliasNote:' (di dokumen istilah ini bisa muncul sebagai "Outstanding", "OS", atau "Outstanding Pinjaman" — semuanya merujuk pada angka yang sama)'
+  },
+  {
+    id:'sml', title:'3. SML', totalLabel:'Total SML',
+    arahDefault:'memburuk', arahOptions:['memburuk','membaik'],
+    mtdListLabelDefault:'memburuk terbesar',
+    mtdListHeader:'Adapun 3 uker dengan MtD SML',
+    rkaListHeader:'3 uker dengan pencapaian SML',
+    entityLabel:'Uker'
+  },
+  {
+    id:'npl', title:'4. NPL', totalLabel:'Total NPL',
+    arahDefault:'memburuk', arahOptions:['memburuk','membaik'],
+    mtdListLabelDefault:'memburuk terbesar',
+    mtdListHeader:'Adapun 3 uker dengan MtD NPL',
+    rkaListHeader:'3 uker dengan pencapaian NPL',
+    entityLabel:'Uker'
+  }
+];
+
+const container = document.getElementById('sectionsContainer');
+sections.forEach(sec => {
+  const div = document.createElement('div');
+  div.className = 'card';
+  div.innerHTML = `
+    <h2>${sec.title}</h2>
+    <div class="row">
+      <div class="field"><label>Tanggal posisi</label><input type="date" id="${sec.id}_tgl"></div>
+      <div class="field"><label>${sec.totalLabel} (M)</label><input type="number" id="${sec.id}_total" placeholder="0"></div>
+      <div class="field"><label>Bulan pembanding MtD</label><input type="text" id="${sec.id}_bulanMtd" placeholder="Mei'26"></div>
+    </div>
+    <div class="row">
+      <div class="field small"><label>Arah</label>
+        <select id="${sec.id}_arah">
+          ${sec.arahOptions.map(o=>`<option value="${o}">${o}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field"><label>Nilai MtD (M)</label><input type="number" id="${sec.id}_mtdVal" placeholder="0"></div>
+      <div class="field"><label>Label list MtD</label><input type="text" id="${sec.id}_mtdLabel" placeholder="${sec.mtdListLabelDefault}" value="${sec.mtdListLabelDefault}"></div>
+    </div>
+    <div class="subhead">3 ${sec.entityLabel} MtD terbesar (nama + nilai)</div>
+    <div class="triple" id="${sec.id}_mtdRows"></div>
+    <div class="row">
+      <div class="field"><label>Pencapaian RKA (%)</label><input type="number" id="${sec.id}_pencapaian" placeholder="0"></div>
+      <div class="field"><label>Bulan RKA</label><input type="text" id="${sec.id}_bulanRka" placeholder="Juni'26"></div>
+    </div>
+    <div class="subhead">3 ${sec.entityLabel} pencapaian RKA terendah (nama + %)</div>
+    <div class="triple" id="${sec.id}_rkaRows"></div>
+  `;
+  container.appendChild(div);
+
+  for(let i=1;i<=3;i++){
+    document.getElementById(`${sec.id}_mtdRows`).innerHTML += `
+      <div class="triple-row">
+        <div class="field"><input type="text" id="${sec.id}_mtdName${i}" placeholder="Nama Uker ${i}"></div>
+        <div class="field small"><input type="number" id="${sec.id}_mtdVal${i}" placeholder="0"></div>
+      </div>`;
+    document.getElementById(`${sec.id}_rkaRows`).innerHTML += `
+      <div class="triple-row">
+        <div class="field"><input type="text" id="${sec.id}_rkaName${i}" placeholder="Nama Uker ${i}"></div>
+        <div class="field small"><input type="number" id="${sec.id}_rkaVal${i}" placeholder="0"></div>
+      </div>`;
+  }
+});
+
+for(let i=1;i<=3;i++){
+  document.getElementById('mantriRows').innerHTML += `
+    <div class="triple-row">
+      <div class="field"><input type="text" id="mantriName${i}" placeholder="Nama Mantri ${i}"></div>
+      <div class="field small"><input type="number" id="mantriVal${i}" placeholder="0"></div>
+    </div>`;
+}
+
+const NAMA_BULAN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+
+// Menormalkan angka dari berbagai format (pemisah ribuan, koma desimal, simbol Rp/%, spasi)
+// menjadi angka polos yang diterima oleh <input type="number">.
+function parseNumericValue(raw){
+  if(raw === undefined || raw === null) return null;
+  let s = String(raw).trim();
+  if(s === '') return null;
+
+  // buang semua karakter selain digit, koma, titik, minus (hilangkan Rp, %, M, Jt, spasi, dll)
+  s = s.replace(/[^\d,.\-]/g, '');
+  if(s === '' || s === '-') return null;
+
+  const lastComma = s.lastIndexOf(',');
+  const lastDot = s.lastIndexOf('.');
+
+  if(lastComma !== -1 && lastDot !== -1){
+    if(lastComma > lastDot){
+      // format Indonesia: "1.234,56" -> titik ribuan, koma desimal
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else {
+      // format Inggris: "1,234.56" -> koma ribuan, titik desimal
+      s = s.replace(/,/g, '');
+    }
+  } else if(lastComma !== -1){
+    // hanya koma: anggap sebagai desimal (gaya Indonesia), contoh "58,53"
+    s = s.replace(',', '.');
+  } else if(lastDot !== -1){
+    const dotCount = (s.match(/\./g) || []).length;
+    if(dotCount > 1){
+      // beberapa titik = pemisah ribuan, contoh "85.117.000"
+      s = s.replace(/\./g, '');
+    }
+    // satu titik dianggap desimal, biarkan apa adanya
+  }
+
+  const num = parseFloat(s);
+  return isNaN(num) ? null : num;
+}
+
+function parseAnyDateToISO(raw){
+  if(!raw) return null;
+  const s = String(raw).trim();
+
+  // Sudah ISO
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if(m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+
+  // dd/mm/yyyy atau dd-mm-yyyy
+  m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+  if(m){
+    let [, d, mo, y] = m;
+    if(y.length === 2) y = '20' + y;
+    return `${y.padStart(4,'0')}-${mo.padStart(2,'0')}-${d.padStart(2,'0')}`;
+  }
+
+  // "23 Juni'26" / "23 Juni 26" / "23 Juni 2026" / "05 Juli 2026"
+  const bulanMap = {
+    januari:1, februari:2, maret:3, april:4, mei:5, juni:6,
+    juli:7, agustus:8, september:9, oktober:10, november:11, desember:12
+  };
+  m = s.match(/^(\d{1,2})\s+([A-Za-z]+)[\s']*(\d{2,4})$/);
+  if(m){
+    const day = m[1];
+    const mo = bulanMap[m[2].toLowerCase()];
+    let year = m[3];
+    if(year.length === 2) year = '20' + year;
+    if(mo) return `${year}-${String(mo).padStart(2,'0')}-${day.padStart(2,'0')}`;
+  }
+
+  return null;
+}
+
+function formatTglFull(iso){
+  if(!iso) return '';
+  const d = new Date(iso + 'T00:00:00');
+  if(isNaN(d.getTime())) return iso;
+  const day = String(d.getDate()).padStart(2,'0');
+  return `${day} ${NAMA_BULAN[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function formatTglShort(iso){
+  if(!iso) return '';
+  const d = new Date(iso + 'T00:00:00');
+  if(isNaN(d.getTime())) return iso;
+  const yy = String(d.getFullYear()).slice(-2);
+  return `${d.getDate()} ${NAMA_BULAN[d.getMonth()]}'${yy}`;
+}
+
+function v(id){ return document.getElementById(id).value.trim(); }
+function n(id){
+  const val = document.getElementById(id).value.trim();
+  if(val === '') return '0';
+  const num = parseFloat(val);
+  if(Number.isInteger(num)) return num.toString();
+  return num.toString();
+}
+
+// Format angka dengan pemisah ribuan gaya Indonesia (titik ribuan, koma desimal).
+// Dipakai khusus untuk nominal (M/Rp/Jt), bukan untuk persentase.
+function formatRibuan(numStr){
+  const num = parseFloat(numStr);
+  if(isNaN(num)) return numStr;
+  const parts = Math.abs(num).toString().split('.');
+  let intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const decPart = parts[1];
+  return (num < 0 ? '-' : '') + intPart + (decPart ? ',' + decPart : '');
+}
+function nf(id){ return formatRibuan(n(id)); }
+
+function buildSectionText(sec){
+  const tgl = formatTglShort(v(`${sec.id}_tgl`));
+  const total = nf(`${sec.id}_total`);
+  const bulanMtd = v(`${sec.id}_bulanMtd`);
+  const arah = v(`${sec.id}_arah`);
+  const mtdVal = nf(`${sec.id}_mtdVal`);
+  const mtdLabel = v(`${sec.id}_mtdLabel`);
+  const pencapaian = n(`${sec.id}_pencapaian`);
+  const bulanRka = v(`${sec.id}_bulanRka`);
+
+  let mtdRows = '';
+  for(let i=1;i<=3;i++){
+    const name = v(`${sec.id}_mtdName${i}`);
+    const val = nf(`${sec.id}_mtdVal${i}`);
+    if(name) mtdRows += `* ${sec.entityLabel} ${name} : -${val}\n`;
+  }
+
+  let rkaRows = '';
+  for(let i=1;i<=3;i++){
+    const name = v(`${sec.id}_rkaName${i}`);
+    const val = n(`${sec.id}_rkaVal${i}`);
+    if(name) rkaRows += `* ${sec.entityLabel} ${name} : ${val}%\n`;
+  }
+
+  return `*${sec.title}*
+${sec.totalLabel} posisi ${tgl} sebesar ${total} M dengan MtD terhadap ${bulanMtd} *${arah} sebesar ${mtdVal} M* .
+${sec.mtdListHeader} *${mtdLabel}* adalah:
+${mtdRows}Pencapaian ${sec.totalLabel.toLowerCase()} terhadap RKA ${bulanRka} sebesar *${pencapaian}%* .
+${sec.rkaListHeader} *terendah terhadap RKA ${bulanRka}* adalah :
+${rkaRows}`;
+}
+
+function generate(){
+  const tglUtama = formatTglFull(v('tglUtama'));
+  let text = `Berikut disampaikan Highlight Kinerja Harian Utama posisi ${tglUtama} :\n`;
+
+  sections.forEach(sec => {
+    text += buildSectionText(sec) + '\n';
+  });
+
+  const kurTgl = formatTglShort(v('kurTgl'));
+  const kurBulanRka = v('kurBulanRka');
+  text += `*5. Penyaluran KUR Mikro, KPP dan KUR Kecil (Posisi ${kurTgl})*
+* Total penyaluran KUR Mikro s.d ${kurTgl} adalah sebesar *${nf('kurMikroTotal')} M*, dengan pencapaian RKA ${kurBulanRka} sebesar *${n('kurMikroPct')}%*
+* Total penyaluran KPP s.d ${kurTgl} sebesar *${nf('kurKppTotal')} M*, dengan pencapaian RKA ${kurBulanRka} sebesar *${n('kurKppPct')}%*
+* Total penyaluran KUR Kecil s.d ${kurTgl} sebesar *${nf('kurKecilTotal')} M*, dengan pencapaian RKA ${kurBulanRka} sebesar *${n('kurKecilPct')}%*
+`;
+
+  const produkBulan = v('produkBulan');
+  let mantriLines = '';
+  for(let i=1;i<=3;i++){
+    const name = v(`mantriName${i}`);
+    const val = nf(`mantriVal${i}`);
+    if(name) mantriLines += `${i}. ${name} Rp. ${val} Jt\n`;
+  }
+
+  text += `*6. Produktivitas Tenaga Pemasar*
+* Total Realisasi RM an. ${v('rm1Nama')} Rp. ${nf('rm1Nilai')}
+* Total Realisasi RM an. ${v('rm2Nama')} Rp. ${nf('rm2Nilai')}
+* Rata2 realisasi per RM Mikro per hari Rp. ${nf('rataRm')} Jt
+* Rata2 realiasi per mantri per hari Rp. ${nf('rataMantri')} Jt
+* Berikut  mantri terendah realisasi selama ${produkBulan} :
+${mantriLines}
+Tetap semangat
+Wasaka \u{1F4AA}`;
+
+  document.getElementById('output').value = text;
+  document.getElementById('status').textContent = 'Laporan berhasil dibuat.';
+}
+
+let resetPending = false;
+function resetAll(){
+  const btn = document.getElementById('resetBtn');
+  const statusEl = document.getElementById('status');
+
+  if(!resetPending){
+    resetPending = true;
+    btn.textContent = 'Klik sekali lagi untuk konfirmasi';
+    statusEl.textContent = 'Klik tombol Reset sekali lagi untuk benar-benar mengosongkan semua isian.';
+    setTimeout(() => {
+      if(resetPending){
+        resetPending = false;
+        btn.textContent = 'Reset Semua Isian';
+      }
+    }, 4000);
+    return;
+  }
+
+  resetPending = false;
+  btn.textContent = 'Reset Semua Isian';
+
+  document.querySelectorAll('input[type=text], input[type=number]').forEach(el => { el.value = ''; });
+  document.querySelectorAll('select').forEach(el => { el.selectedIndex = 0; });
+
+  const output = document.getElementById('output');
+  if(output) output.value = '';
+
+  const fileInput = document.getElementById('fileInput');
+  if(fileInput) fileInput.value = '';
+  const fileListPreview = document.getElementById('fileListPreview');
+  if(fileListPreview) fileListPreview.textContent = '';
+
+  const extractStatus = document.getElementById('extractStatus');
+  if(extractStatus){
+    extractStatus.textContent = '';
+    extractStatus.style.whiteSpace = '';
+  }
+
+  statusEl.textContent = 'Semua isian sudah dikosongkan.';
+}
+
+function copyOutput(){
+  const out = document.getElementById('output');
+  if(!out.value){ generate(); }
+  out.select();
+  document.execCommand('copy');
+  document.getElementById('status').textContent = 'Teks tersalin, siap paste ke WhatsApp.';
+}
+
+const nameFieldIds = [];
+sections.forEach(sec => {
+  nameFieldIds.push(`${sec.id}_mtdLabel`);
+  for(let i=1;i<=3;i++){
+    nameFieldIds.push(`${sec.id}_mtdName${i}`);
+    nameFieldIds.push(`${sec.id}_rkaName${i}`);
+  }
+});
+nameFieldIds.push('rm1Nama','rm2Nama');
+for(let i=1;i<=3;i++) nameFieldIds.push(`mantriName${i}`);
+
+// Abstraksi storage: pakai window.storage kalau di dalam Claude.ai,
+// otherwise fallback ke localStorage supaya tetap bisa dipakai di browser mana pun.
+const HAS_CLAUDE_STORAGE = (typeof window.storage !== 'undefined');
+
+// Isi dengan URL Cloudflare Worker Anda setelah proxy di-deploy, contoh:
+// 'https://highlight-kinerja-proxy.namaakun.workers.dev'
+// Kalau dikosongkan (''), aplikasi memakai cara lama (API Key diisi manual per pengguna,
+// atau otomatis lewat Claude.ai kalau dibuka di dalam Claude.ai).
+const PROXY_URL = '';
+
+async function storageGet(key){
+  if(HAS_CLAUDE_STORAGE){
+    try{ const r = await window.storage.get(key, false); return r ? r.value : null; }
+    catch(e){ return null; }
+  }
+  try{ return localStorage.getItem(key); }catch(e){ return null; }
+}
+
+async function storageSet(key, value){
+  if(HAS_CLAUDE_STORAGE){
+    try{ const r = await window.storage.set(key, value, false); return !!r; }
+    catch(e){ return false; }
+  }
+  try{ localStorage.setItem(key, value); return true; }catch(e){ return false; }
+}
+
+function saveApiKey(){
+  const val = document.getElementById('apiKeyInput').value.trim();
+  storageSet('anthropic-api-key', val);
+}
+
+async function getApiKey(){
+  return (await storageGet('anthropic-api-key')) || '';
+}
+
+// Kalau proxy sudah dikonfigurasi (PROXY_URL diisi), tidak perlu API Key sama sekali.
+// Kalau belum (PROXY_URL kosong) dan bukan di Claude.ai, tampilkan field API Key.
+(async function initApiKeyField(){
+  if(!PROXY_URL && !HAS_CLAUDE_STORAGE){
+    document.getElementById('apiKeyField').style.display = 'block';
+    const saved = await getApiKey();
+    if(saved) document.getElementById('apiKeyInput').value = saved;
+  }
+})();
+
+async function saveTemplate(){
+  const data = {};
+  nameFieldIds.forEach(id => {
+    const el = document.getElementById(id);
+    if(el) data[id] = el.value;
+  });
+  try{
+    const ok = await storageSet('template-nama-uker-rm-mantri', JSON.stringify(data));
+    document.getElementById('status').textContent = ok
+      ? 'Template nama tersimpan, besok akan otomatis terisi.'
+      : 'Gagal menyimpan template.';
+  }catch(e){
+    document.getElementById('status').textContent = 'Gagal menyimpan template: ' + e.message;
+  }
+}
+
+function buildSectionFieldDescs(sec){
+  const d = {};
+  d[`${sec.id}_tgl`] = `Tanggal posisi untuk bagian ${sec.title}. WAJIB format ISO YYYY-MM-DD (contoh: "2026-06-23"), karena akan diisi ke date picker`;
+  d[`${sec.id}_total`] = `Angka total ${sec.totalLabel}${sec.aliasNote || ''} dalam satuan M (Miliar), hanya angka`;
+  d[`${sec.id}_bulanMtd`] = `Bulan pembanding MtD untuk ${sec.title} (contoh format: "Mei'26")`;
+  d[`${sec.id}_arah`] = `Arah perubahan MtD untuk ${sec.title}, HARUS salah satu dari: ${sec.arahOptions.join(' / ')}`;
+  d[`${sec.id}_mtdVal`] = `Besaran perubahan MtD untuk ${sec.title} dalam M, angka POSITIF saja tanpa tanda minus`;
+  d[`${sec.id}_mtdLabel`] = `Kalimat singkat label perubahan terbesar untuk ${sec.title} (contoh: "${sec.mtdListLabelDefault}")`;
+  for(let i=1;i<=3;i++){
+    d[`${sec.id}_mtdName${i}`] = `Nama Uker urutan ke-${i} dengan perubahan MtD terbesar pada ${sec.title}`;
+    d[`${sec.id}_mtdVal${i}`] = `Nilai perubahan MtD Uker ke-${i} tsb dalam M, angka POSITIF saja tanpa tanda minus`;
+  }
+  d[`${sec.id}_pencapaian`] = `Persentase pencapaian total ${sec.totalLabel} terhadap RKA (angka saja, tanpa simbol %)`;
+  d[`${sec.id}_bulanRka`] = `Bulan RKA yang dijadikan acuan pencapaian untuk ${sec.title} (contoh format: "Juni'26")`;
+  for(let i=1;i<=3;i++){
+    d[`${sec.id}_rkaName${i}`] = `Nama Uker urutan ke-${i} dengan pencapaian RKA TERENDAH pada ${sec.title}`;
+    d[`${sec.id}_rkaVal${i}`] = `Persentase pencapaian RKA Uker ke-${i} tsb (angka saja, tanpa simbol %)`;
+  }
+  return d;
+}
+
+function buildHeaderKurDescs(){
+  return {
+    tglUtama: `Tanggal posisi utama laporan, biasanya di judul/header dokumen. WAJIB format ISO YYYY-MM-DD (contoh: "2026-07-05"), karena akan diisi ke date picker`,
+    kurTgl: `Tanggal posisi data penyaluran KUR. WAJIB format ISO YYYY-MM-DD (contoh: "2026-06-23"), karena akan diisi ke date picker`,
+    kurBulanRka: `Bulan RKA acuan untuk penyaluran KUR (contoh format: "Juni'26")`,
+    kurMikroTotal: `Total penyaluran KUR Mikro dalam M, angka saja`,
+    kurMikroPct: `Persentase pencapaian RKA KUR Mikro, angka saja tanpa simbol %`,
+    kurKppTotal: `Total penyaluran KPP dalam M, angka saja`,
+    kurKppPct: `Persentase pencapaian RKA KPP, angka saja tanpa simbol %`,
+    kurKecilTotal: `Total penyaluran KUR Kecil dalam M, angka saja`,
+    kurKecilPct: `Persentase pencapaian RKA KUR Kecil, angka saja tanpa simbol %`
+  };
+}
+
+function buildProduktivitasDescs(){
+  const d = {
+    produkBulan: `Bulan berjalan yang disebut pada bagian produktivitas mantri (contoh format: "Juni 2026")`,
+    rm1Nama: `Nama RM (tenaga pemasar) pertama yang disebutkan realisasinya`,
+    rm1Nilai: `Nilai realisasi Rp untuk RM pertama, angka saja`,
+    rm2Nama: `Nama RM (tenaga pemasar) kedua yang disebutkan realisasinya`,
+    rm2Nilai: `Nilai realisasi Rp untuk RM kedua, angka saja`,
+    rataRm: `Rata-rata realisasi per RM Mikro per hari dalam Jt, angka saja`,
+    rataMantri: `Rata-rata realisasi per mantri per hari dalam Jt, angka saja`
+  };
+  for(let i=1;i<=3;i++){
+    d[`mantriName${i}`] = `Nama mantri urutan ke-${i} dengan realisasi TERENDAH selama bulan berjalan`;
+    d[`mantriVal${i}`] = `Nilai realisasi Rp mantri ke-${i} tsb dalam Jt, angka saja`;
+  }
+  return d;
+}
+
+function showSelectedFiles(){
+  const fileInput = document.getElementById('fileInput');
+  const preview = document.getElementById('fileListPreview');
+  const files = Array.from(fileInput.files || []);
+  if(files.length === 0){
+    preview.textContent = '';
+    return;
+  }
+  const list = files.map((f,i) => `${i+1}. ${f.name} (${(f.size/1024).toFixed(0)} KB)`).join('\n');
+  preview.style.whiteSpace = 'pre-line';
+  preview.textContent = `${files.length} file dipilih:\n${list}`;
+}
+
+function fileToBase64(file){
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = () => reject(new Error('Gagal membaca file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+// Perkecil gambar (foto/screenshot) sebelum dikirim, supaya lebih ringan & cepat.
+// Sisi terpanjang dibatasi 1568px (cukup untuk dibaca AI, tidak perlu resolusi penuh kamera HP).
+function resizeImage(file, maxSide = 1568, quality = 0.85){
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const reader = new FileReader();
+    reader.onload = () => { img.src = reader.result; };
+    reader.onerror = () => reject(new Error('Gagal membaca gambar'));
+    img.onload = () => {
+      let { width, height } = img;
+      if(width <= maxSide && height <= maxSide){
+        resolve({ base64: reader.result.split(',')[1], mediaType: file.type || 'image/jpeg' });
+        return;
+      }
+      const scale = maxSide / Math.max(width, height);
+      width = Math.round(width * scale);
+      height = Math.round(height * scale);
+      const canvas = document.createElement('canvas');
+      canvas.width = width; canvas.height = height;
+      canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+      const dataUrl = canvas.toDataURL('image/jpeg', quality);
+      resolve({ base64: dataUrl.split(',')[1], mediaType: 'image/jpeg' });
+    };
+    img.onerror = () => reject(new Error('Gagal memuat gambar'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function filesToContentBlocks(files){
+  const blocks = [];
+  for(const file of files){
+    if(file.type === 'application/pdf'){
+      const base64 = await fileToBase64(file);
+      blocks.push({ type:'document', source:{ type:'base64', media_type:'application/pdf', data:base64 } });
+    } else {
+      const { base64, mediaType } = await resizeImage(file);
+      blocks.push({ type:'image', source:{ type:'base64', media_type: mediaType, data:base64 } });
+    }
+  }
+  return blocks;
+}
+
+async function callExtraction(fileBlocks, fieldDescs, groupName){
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+
+  const promptText = `Anda membaca dokumen/foto laporan ringkasan kinerja harian bank. Ambil nilai-nilai berikut dari dokumen.
+
+KONTEKS TANGGAL (PENTING):
+- Hari ini adalah ${todayStr}.
+- Jika dokumen memuat data untuk lebih dari satu tanggal/posisi, WAJIB gunakan data untuk POSISI TERBARU yaitu H-1 (satu hari sebelum hari ini, ${todayStr}) — bukan tanggal lain.
+- Jika data H-1 tidak tersedia di dokumen, gunakan posisi/tanggal terbaru yang tersedia SEBELUM H-1 (jangan gunakan tanggal setelah H-1).
+- Untuk field bertipe tanggal (format ISO YYYY-MM-DD), isi dengan tanggal posisi data yang benar-benar dipakai (sesuai aturan di atas), bukan otomatis disamakan dengan ${todayStr}.
+
+ATURAN OUTPUT (WAJIB DIIKUTI TANPA KECUALI):
+- JANGAN berpikir dengan suara keras, JANGAN menjelaskan proses pencarian Anda.
+- Jawaban Anda HARUS HANYA berupa satu JSON object yang valid, dan TIDAK ADA teks lain sama sekali.
+- Karakter PERTAMA pada jawaban Anda harus langsung "{", bukan kalimat pembuka apapun.
+- JANGAN menggunakan markdown atau backtick.
+- Jika suatu nilai benar-benar tidak ditemukan di dokumen, isi value-nya dengan string kosong "" — jangan menjelaskan alasannya di luar JSON.
+- Untuk field ANGKA: isi HANYA angka polos, TANPA pemisah ribuan, TANPA simbol Rp/%/M/Jt, TANPA spasi. Desimal WAJIB pakai titik (.) bukan koma, contoh benar: "85117" atau "58.53". Contoh SALAH: "85.117", "58,53", "Rp 1.090", "58,53%".
+
+Key yang harus ada di JSON (semua value berupa string):
+${JSON.stringify(fieldDescs, null, 2)}
+
+Ingat: langsung mulai jawaban dengan tanda { , tanpa kalimat apapun sebelumnya.`;
+
+  const requestBody = JSON.stringify({
+    model: 'claude-sonnet-4-6',
+    max_tokens: 8000,
+    messages: [
+      { role: 'user', content: [...fileBlocks, { type:'text', text: promptText }] }
+    ]
+  });
+
+  let response;
+
+  if(PROXY_URL){
+    // Lewat proxy: tidak perlu API Key sama sekali, semua orang bisa pakai.
+    response = await fetch(PROXY_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: requestBody
+    });
+  } else {
+    const apiKey = HAS_CLAUDE_STORAGE ? '' : await getApiKey();
+    if(!HAS_CLAUDE_STORAGE && !apiKey){
+      throw new Error('API Key Anthropic belum diisi. Isi dulu di kolom "API Key Anthropic" di atas (dapat dari console.anthropic.com).');
+    }
+
+    const headers = { 'Content-Type': 'application/json' };
+    if(apiKey){
+      headers['x-api-key'] = apiKey;
+      headers['anthropic-version'] = '2023-06-01';
+      headers['anthropic-dangerous-direct-browser-access'] = 'true';
+    }
+
+    response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers,
+      body: requestBody
+    });
+  }
+
+  const data = await response.json();
+
+  if(data.error){
+    throw new Error(`API error saat baca ${groupName}: ${data.error.message || JSON.stringify(data.error)}`);
+  }
+
+  const textOut = (data.content || []).map(b => b.text || '').join('');
+
+  if(!textOut.trim()){
+    throw new Error(`Respons kosong untuk ${groupName}`);
+  }
+
+  let cleaned = textOut.replace(/```json|```/g, '').trim();
+
+  try{
+    return JSON.parse(cleaned);
+  }catch(firstErr){
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if(start !== -1 && end !== -1 && end > start){
+      const sliced = cleaned.slice(start, end + 1);
+      try{
+        return JSON.parse(sliced);
+      }catch(secondErr){
+      }
+    }
+    const preview = textOut.length > 200 ? textOut.slice(0, 200) + '...' : textOut;
+    throw new Error(`AI tidak mengembalikan JSON valid untuk ${groupName}. Jawaban AI: "${preview}"`);
+  }
+}
+
+async function extractAll(){
+  const statusEl = document.getElementById('extractStatus');
+  const btn = document.getElementById('extractBtn');
+  const fileInput = document.getElementById('fileInput');
+  const files = Array.from(fileInput.files || []);
+
+  if(files.length === 0){
+    statusEl.textContent = 'Pilih dulu file PDF/JPEG-nya.';
+    return;
+  }
+
+  btn.disabled = true;
+  statusEl.style.color = 'var(--ok)';
+  try{
+    statusEl.textContent = 'Membaca file...';
+    const fileBlocks = await filesToContentBlocks(files);
+
+    // Digabung jadi 1 panggilan API saja supaya tidak ada titik potong di tengah proses
+    // yang bisa kena limit sesi (lebih hemat kuota total, walau field per panggilan lebih banyak).
+    const groups = [
+      {
+        name: 'Semua Data',
+        descs: Object.assign(
+          {},
+          ...sections.map(sec => buildSectionFieldDescs(sec)),
+          buildHeaderKurDescs(),
+          buildProduktivitasDescs()
+        )
+      }
+    ];
+
+    let filledCount = 0;
+    let expectedCount = 0;
+    const missingFields = [];
+    const errors = [];
+
+    for(const group of groups){
+      statusEl.textContent = `Membaca ${group.name}...`;
+      expectedCount += Object.keys(group.descs).length;
+      let result;
+      try{
+        result = await callExtraction(fileBlocks, group.descs, group.name);
+      }catch(e){
+        console.error(`Gagal ekstrak ${group.name}:`, e);
+        errors.push(`${group.name}: ${e.message}`);
+        continue;
+      }
+      Object.keys(group.descs).forEach(id => {
+        const el = document.getElementById(id);
+        const val = result[id];
+        const hasVal = el && val !== undefined && val !== null && String(val).trim() !== '';
+
+        if(!hasVal){
+          missingFields.push(id);
+          return;
+        }
+
+        if(el.type === 'date'){
+          const iso = parseAnyDateToISO(val);
+          if(iso){
+            el.value = iso;
+            filledCount++;
+          } else {
+            missingFields.push(`${id} (format tanggal tidak dikenali dari AI: "${val}")`);
+          }
+        } else if(el.type === 'number'){
+          const num = parseNumericValue(val);
+          if(num !== null){
+            el.value = num;
+            filledCount++;
+          } else {
+            missingFields.push(`${id} (format angka tidak dikenali dari AI: "${val}")`);
+          }
+        } else {
+          el.value = val;
+          filledCount++;
+        }
+      });
+    }
+
+    let msg = `Selesai. ${filledCount} dari ${expectedCount} field terisi otomatis.`;
+    if(errors.length > 0){
+      msg += `\nGagal: ` + errors.join('; ');
+    }
+    if(missingFields.length > 0){
+      msg += `\nField yang tidak ditemukan di dokumen (perlu diisi manual): ` + missingFields.join(', ');
+    }
+    msg += `\nSilakan periksa & koreksi bila perlu, lalu klik Generate Laporan.`;
+    statusEl.style.whiteSpace = 'pre-line';
+    statusEl.style.color = errors.length > 0 ? 'var(--danger)' : 'var(--ok)';
+    statusEl.textContent = msg;
+  }catch(e){
+    statusEl.style.color = 'var(--danger)';
+    statusEl.textContent = 'Terjadi kesalahan: ' + e.message;
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+async function loadTemplate(){
+  try{
+    const raw = await storageGet('template-nama-uker-rm-mantri');
+    if(raw){
+      const data = JSON.parse(raw);
+      Object.keys(data).forEach(id => {
+        const el = document.getElementById(id);
+        if(el) el.value = data[id];
+      });
+      document.getElementById('status').textContent = 'Template nama sebelumnya dimuat otomatis.';
+    }
+  }catch(e){
+  }
+}
+loadTemplate();
+</script>
+<div style="position:fixed; bottom:8px; right:12px; font-size:10.5px; color:var(--muted); opacity:0.6; pointer-events:none; z-index:9999;">build by adhityaperdanas</div>
+
+</body>
+</html>
